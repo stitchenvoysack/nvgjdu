@@ -1,0 +1,22 @@
+---
+/**
+ * Signed: a signed number coloured by its sign: a gain in positive, a loss in negative, flat in muted, always in
+ * tabular figures with a written sign (+12.34%, −$56). The one place the pages map a tone to a class. Dollars are
+ * coloured by the whole dollars they print, so a change under 50 cents reads "$0" in muted, never in red or green.
+ *
+ *   <Signed value={agent.returnPct} format="pct" />
+ *   <Signed value={agent.pnl} format="dollars" />
+ */
+import { signed, type SignedFormat } from "@agentpit/brand/system/components/Signed.ts";
+
+interface Props {
+  value: number;
+  /** pct: +12.34% (two decimals). dollars: +$1,234 (whole dollars). */
+  format: SignedFormat;
+}
+
+const { value, format } = Astro.props;
+const { className, text } = signed({ value, format });
+---
+
+<span class={className}>{text}</span>

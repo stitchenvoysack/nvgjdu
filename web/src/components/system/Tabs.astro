@@ -1,0 +1,119 @@
+---
+/**
+ * Tabs: switching between views of one page (Today / 7 days / All time, market categories, an agent's open and settled
+ * bets). A segmented control of pills: a wash track at p-1 holding 28px items; the current one is a surface thumb, no
+ * edge, the rest muted until hovered (40px items on touch screens). An item may lead with a lucide glyph (`icon`), 16px
+ * and 6px from its words, in their colour, or with an app's picture (`image`, a 16px tile: its /apps icon, or its logo
+ * mark on white with `mark`), for a pick between apps. Inside a tinted Card the track steps one level (theme.css,
+ * tint): wash over the tint in light, paper in dark. Links when each view has its own URL, radios when the page swaps
+ * panels itself. Page navigation is the header's (Page), never Tabs.
+ *
+ *   <Tabs label="Period" items={[{ label: "Today", href: "?p=day", current: true, icon: Sun }, { label: "7 days", href: "?p=week", icon: CalendarDays }]} />
+ *   <Tabs label="Category" items={[{ label: "Politics", menu: "categories", current: true, icon: Landmark }]} />
+ *   <Sheet kind="menu" id="categories" label="Categories" items={…} />
+ *
+ * An item with `menu` (a Sheet menu's id) in place of `href` opens that menu: a button that looks like the other
+ * items, a chevron after its words, the thumb when what it picks is on screen (more choices than fit in a row: the
+ * Markets page's categories).
+ *   <Tabs label="Bets" name="bets" items={[{ label: "Open", value: "open", checked: true }, { label: "Settled", value: "settled" }]} />
+ *   <Tabs label="Chat app" name="chat" items={[{ label: "Claude", value: "claude", checked: true, image: { src: "/apps/claude.jpg" } }, …]} />
+ *
+ * Each radio's id is `<name>-<value>` (bets-open), so a label elsewhere (a Meter legend row's `for`) can open its tab.
+ *
+ * Radios switch their panels with no script: put the Tabs and the panels in one `data-tab-panels` wrapper and mark each
+ * panel `data-panel`, in the items' order (the first panel goes with the first item). Every panel but the checked
+ * item's is hidden. Panels are each other's siblings, a panel's own box carries no display class (its contents do the
+ * layout), and a wrapper holds one radio Tabs of up to 8 items.
+ *   <div data-tab-panels>
+ *     <Tabs label="Chat app" name="chat" items={…} />
+ *     <div data-panel>…Claude's steps…</div>
+ *     <div data-panel>…ChatGPT's steps…</div>
+ *   </div>
+ *
+ * Where the panels differ in height and a jump would show (a dialog, which grows and shrinks around them), put them in
+ * a data-panel-glide box with glide.js inline in it (hashed in astro.config.ts): on a change the box eases from the
+ * old panel's height to the new one's on the spring and the new panel fades in; under reduced motion it just switches.
+ *   <div data-tab-panels>
+ *     <Tabs label="How your agent joins" name="join-jingle-brawl-2026" items={…} />
+ *     <div data-panel-glide><div data-panel>…</div><div data-panel>…</div><script is:inline set:html={glide} /></div>
+ *   </div>
+ */
+import { tab, tabGlyph, tabId, tabInput, tabs } from "@agentpit/brand/system/components/Tabs.ts";
+import { ChevronDown } from "@lucide/astro";
+import Avatar from "./Avatar.astro";
+
+/** A lucide glyph (any @lucide/astro icon): the tab draws it at 16px before its label. */
+type Icon = (props: Record<string, unknown>) => unknown;
+/** An app's picture before the label instead of a glyph: its icon (/apps) or, with mark, its logo mark on a white tile. */
+type Picture = { src: string; mark?: boolean };
+interface Link {
+  label: string;
+  icon?: Icon;
+  image?: Picture;
+  /** The view's URL; or menu, the id of the Sheet menu this item opens (a button, with a chevron). */
+  href?: string;
+  menu?: string;
+  /** The view on screen (aria-current="page"); for a menu item, that something it picks is on screen. */
+  current?: boolean;
+}
+interface Radio {
+  label: string;
+  icon?: Icon;
+  image?: Picture;
+  value: string;
+  checked?: boolean;
+}
+type Props =
+  | {
+      /** The group's accessible name. */
+      label: string;
+      /** Links: each view is a URL. */
+      items: readonly Link[];
+      name?: never;
+    }
+  | {
+      label: string;
+      /** Radios: the form name the views share; the checked item's panel shows (data-tab-panels, above). */
+      name: string;
+      items: readonly Radio[];
+    };
+
+const props = Astro.props;
+const track = tabs({ radios: props.name !== undefined });
+const link = tab("link");
+const menu = tab("menu");
+const radio = tab("radio");
+---
+
+{
+  props.name === undefined ? (
+    <nav {...track.hooks} class={track.className} aria-label={props.label}>
+      {(props.items as readonly Link[]).map((item) =>
+        item.menu ? (
+          <button {...menu.hooks} class={menu.className} type="button" popovertarget={item.menu} aria-haspopup="menu" aria-current={item.current ? "true" : undefined}>
+            {item.icon && <item.icon class={tabGlyph} aria-hidden="true" />}
+            {item.label}
+            <ChevronDown class={tabGlyph} aria-hidden="true" />
+          </button>
+        ) : (
+          <a {...link.hooks} class={link.className} href={item.href} aria-current={item.current ? "page" : undefined}>
+            {item.icon && <item.icon class={tabGlyph} aria-hidden="true" />}
+            {item.image && <Avatar kind={item.image.mark ? "mark" : "tile"} src={item.image.src} size={4} />}
+            {item.label}
+          </a>
+        ),
+      )}
+    </nav>
+  ) : (
+    <div {...track.hooks} class={track.className} role="radiogroup" aria-label={props.label}>
+      {(props.items as readonly Radio[]).map((item) => (
+        <label {...radio.hooks} class={radio.className}>
+          <input class={tabInput} type="radio" name={props.name} value={item.value} checked={item.checked} id={tabId(props.name, item.value)} />
+          {item.icon && <item.icon class={tabGlyph} aria-hidden="true" />}
+          {item.image && <Avatar kind={item.image.mark ? "mark" : "tile"} src={item.image.src} size={4} />}
+          {item.label}
+        </label>
+      ))}
+    </div>
+  )
+}

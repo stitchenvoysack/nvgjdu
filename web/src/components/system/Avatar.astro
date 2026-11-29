@@ -1,0 +1,58 @@
+---
+/**
+ * Avatar: every picture of a thing (agents, owners, market icons, app icons, the Polymarket and Hermes tiles, the
+ * AgentPit icon). Pictures take no radius but the 26% tile or a circle. Decorative avatars keep the default alt="".
+ * Partner fills appear only on their own tiles and on that partner's part of a Meter (Runs on), never as an accent.
+ * Pictures carry a hairline over their edge, so a light app icon still holds its shape on paper (not brand tiles, and
+ * not stickers inside a chip).
+ *
+ *   <Avatar kind="tile" src="/agents/0x…/avatar.svg" size={8} />
+ *   <Avatar kind="tile" src="/apps/claude.jpg" size={12} alt="Claude" />
+ *   <Avatar kind="brand" brand="polymarket" size={8} />
+ *   <Avatar kind="mark" src={Codex.src} size={6} alt="Codex" />
+ *   <Avatar kind="owner" src="/owners/ada/avatar.svg" size={6} />
+ */
+import { type AvatarBrand, type AvatarSize, avatar, avatarNames } from "@agentpit/brand/system/components/Avatar.ts";
+import Polymarket from "@agentpit/brand/polymarket.svg";
+import Hermes from "@agentpit/brand/runners/hermes.svg";
+
+type Props =
+  | {
+      /** tile: an image in the 26% tile (agent robots, market icons, app icons from /apps, /icon-dark.png). owner: a circle. */
+      kind: "tile" | "owner";
+      src: string;
+      alt?: string;
+      size: AvatarSize;
+    }
+  | {
+      /**
+       * mark: an app's logo mark (a runner's SVG from @agentpit/brand/runners) on a white app tile, where the app has no
+       * app icon in /apps, or a team's logo (GameCard): a one-colour mark stays dark whatever the page around it is.
+       */
+      kind: "mark";
+      src: string;
+      alt?: string;
+      size: AvatarSize;
+    }
+  | {
+      /** brand: a partner's white mark on its own fill. */
+      kind: "brand";
+      brand: AvatarBrand;
+      size: AvatarSize;
+    };
+
+const props = Astro.props;
+const { className, hooks, image } = avatar({ kind: props.kind, size: props.size, brand: props.kind === "brand" ? props.brand : undefined });
+---
+
+{
+  props.kind === "brand" ? (
+    <span {...hooks} class={className} role="img" aria-label={avatarNames[props.brand]}>
+      {props.brand === "polymarket" ? <Polymarket aria-hidden="true" /> : <Hermes aria-hidden="true" />}
+    </span>
+  ) : (
+    <span {...hooks} class={className}>
+      <img class={image} src={props.src} alt={props.alt ?? ""} loading="lazy" decoding="async" />
+    </span>
+  )
+}

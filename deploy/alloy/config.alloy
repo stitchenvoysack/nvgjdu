@@ -1,0 +1,109 @@
+// Ships this box's container logs, the API's metrics and the host's disk
+// space to the monitor box (deploy/README.md, "Monitoring"). The monitor
+// takes writes only, with this box's token.
+
+// Logs: this project's containers only (agentpit-*). The host's own entries
+// (sshd, sudo, ...) and any other container on the box stay on this box.
+loki.source.journal "containers" {
+	path          = "/var/log/journal"
+	relabel_rules = loki.relabel.containers.rules
+	forward_to    = [loki.process.redact.receiver]
+}
+
+loki.relabel "containers" {
+	forward_to = []
+
+	rule {
+		source_labels = ["__journal_container_name"]
+		regex         = "agentpit-.+"
+		action        = "keep"
+	}
+
+	rule {
+		source_labels = ["__journal_container_name"]
+		target_label  = "service"
+	}
+}
+
+// Postgres error details echo row values: a duplicate key (an API key, an
+// email), or the whole row on a failed NOT NULL or CHECK. Postgres's own
+// lines leave them out (log_error_verbosity=terse), but the API can still log
+// one inside an exception. Cut each from "Key"/"Failing row contains" to the
+// end of its line, in plain lines and inside JSON strings alike.
+loki.process "redact" {
+	forward_to = [loki.write.monitor.receiver]
+
+	stage.replace {
+		expression = `DETAIL: +(?:Key |Failing row contains )(\((?:[^"\\]|\\[^n])*)`
+		replace    = "(redacted)"
+	}
+}
+
+loki.write "monitor" {
+	endpoint {
+		// msg: the message field of the API's and Caddy's JSON lines.
+		url          = sys.env("AGENTPIT_MONITOR_URL") + "/insert/loki/api/v1/push?_msg_field=msg"
+		bearer_token = sys.env("AGENTPIT_MONITOR_TOKEN")
+
+		// Retry until the monitor is back instead of dropping a batch after a
+		// few minutes. Unread lines wait in the journal; the ~12 MiB Alloy has
+		// already queued is lost if it restarts while the monitor is down.
+		max_backoff_retries = 0
+	}
+}
+
+// Metrics: the API, read on the compose network like any private caller.
+prometheus.scrape "api" {
+	targets  = [{"__address__" = "api:8000"}]
+	job_name = "agentpit-api"
+	// The monitor's own interval, which its dashboards assume.
+	scrape_interval = "30s"
+	forward_to      = [prometheus.remote_write.monitor.receiver]
+}
+
+// The host: CPU, memory and load are host-wide even in a container. Disk
+// free comes from the journal mount, which sits on the host's root
+// filesystem; the backup mount is excluded so the disk is not counted twice,
+// and every other mount here is the container's own.
+prometheus.exporter.unix "host" {
+	set_collectors = ["cpu", "filesystem", "loadavg", "meminfo", "textfile", "uname"]
+
+	filesystem {
+		mount_points_exclude = "^/(data|dev|etc|proc|sys|var/lib/agentpit-backup)($|/)"
+	}
+
+	// When the last backup reached off-box storage, written by
+	// deploy/backup.sh (BackupStale in prometheus/alerts.yml).
+	textfile {
+		directory = "/var/lib/agentpit-backup"
+	}
+}
+
+prometheus.scrape "host" {
+	targets         = prometheus.exporter.unix.host.targets
+	scrape_interval = "30s"
+	forward_to      = [prometheus.relabel.host.receiver]
+}
+
+prometheus.relabel "host" {
+	forward_to = [prometheus.remote_write.monitor.receiver]
+
+	rule {
+		target_label = "job"
+		replacement  = "prod-host"
+	}
+
+	rule {
+		source_labels = ["mountpoint"]
+		regex         = "/var/log/journal"
+		target_label  = "mountpoint"
+		replacement   = "/"
+	}
+}
+
+prometheus.remote_write "monitor" {
+	endpoint {
+		url          = sys.env("AGENTPIT_MONITOR_URL") + "/api/v1/write"
+		bearer_token = sys.env("AGENTPIT_MONITOR_TOKEN")
+	}
+}

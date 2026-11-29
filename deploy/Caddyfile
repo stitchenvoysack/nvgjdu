@@ -1,0 +1,171 @@
+# app.agentpit.dev and api.agentpit.dev over TLS. Caddy obtains and renews the
+# certificates itself; the only requirements are that the hostnames resolve
+# here and that :80 stays published, because that is where the ACME HTTP
+# challenge lands.
+#
+# agentpit.dev and www.agentpit.dev are NOT served here. They resolve to
+# Cloudflare, which runs the landing page as the `agentpit-web` worker (web/,
+# deployed by .github/workflows/deploy-web.yml). While they were listed below,
+# Caddy kept trying to renew their certificates, and every attempt failed
+# because the challenge landed on Cloudflare: tls-alpn-01 and http-01
+# "unauthorized" every few minutes, 34 failures in one hour.
+#
+# TLS is not optional for this domain. `.dev` is on the HSTS preload list baked
+# into Chrome, Firefox, Safari and Edge, so every browser rewrites
+# http://app.agentpit.dev to https:// before it sends a single packet. Without
+# a certificate the site does not merely lose the padlock -- it does not load.
+
+# Caddy's own lines, such as the error behind a 502 while the api restarts,
+# carry the request too: the same filter as `access_log` below.
+{
+	log default {
+		format filter {
+			request>headers delete
+			request>uri regexp \?.* ""
+		}
+	}
+}
+
+# HSTS for the two TLS hosts, two years with subdomains: the API's own value
+# (agentpit/ops/http.py). It adds no new way to break anything, since .dev is
+# preloaded with its subdomains anyway. Immediate rather than `?`-deferred, so
+# Caddy's own answers (a 413, a 502, a file_server error) carry it too; each
+# reverse_proxy drops the API's copy, so exactly one goes out. Not on the plain
+# http blocks below: browsers ignore HSTS there.
+(hsts) {
+	header Strict-Transport-Security "max-age=63072000; includeSubDomains"
+}
+
+# One JSON line per request on stderr, for the journal and the monitor
+# (docker-compose.prod.yml, `alloy`). Without request headers, which carry
+# X-API-Key and X-Admin-Token, and without the query string: the API's own
+# access line logs the path alone too.
+(access_log) {
+	log {
+		format filter {
+			request>headers delete
+			request>uri regexp \?.* ""
+		}
+	}
+}
+
+# --- UI: static SPA ------------------------------------------------------------
+app.agentpit.dev {
+	import hsts
+	import access_log
+
+	# zstd where the browser takes it (Chrome, Firefox, Edge), gzip otherwise:
+	# the same pair the api block answers with.
+	encode zstd gzip
+
+	root * /srv
+
+	# Vite puts a content hash in every file name under /assets, so a name never
+	# comes back with different bytes and a year is safe -- for a file that
+	# exists. The `file` matcher keeps the header off anything else.
+	@assets {
+		path /assets/*
+		file
+	}
+	header @assets Cache-Control "public, max-age=31536000, immutable"
+
+	# A missing asset is a 404, never the SPA fallback. The console loads route
+	# chunks lazily, so a tab opened before a deploy asks for chunks the new
+	# image no longer has. Answered with index.html (200, text/html) and the
+	# year-long header above, that broken answer would be cached for a year;
+	# answered 404 with no-store, the console reloads once into the new build.
+	@missing_asset {
+		path /assets/*
+		not file
+	}
+	handle @missing_asset {
+		header Cache-Control "no-store"
+		respond 404
+	}
+
+	# Everything else is index.html -- directly or through the SPA fallback --
+	# and index.html names the current bundle. With no Cache-Control a browser
+	# caches it heuristically, for 10% of its age: the 2026-09-21 deploy replaced
+	# a month-old file, and returning visitors kept the old app for days. no-cache
+	# still lets them keep it, but asks first; the ETag makes that a cheap 304.
+	# Not /api/*: those answers carry the API's own caching headers.
+	@app not path /assets/* /api/*
+	header @app Cache-Control "no-cache"
+
+	# The API on the console's own origin: /api/leaderboard is the api's
+	# /leaderboard. A same-origin request needs no CORS preflight and shares the
+	# page's connection, so the console can drop its cross-origin calls to
+	# api.agentpit.dev whenever it is ready; until then nothing uses this.
+	#
+	# Safe for the per-address rate limits: this Caddy forwards to the same
+	# upstream from the same `edge` network and sets X-Forwarded-For the same
+	# way as the api block, so the api sees the same client address either way
+	# (FORWARDED_ALLOW_IPS trusts only that subnet). The two hosts share one
+	# bucket per address. The body limit and the /metrics block match the
+	# api block's.
+	handle_path /api/* {
+		request_body {
+			max_size 1MB
+		}
+		@internal path /metrics /metrics/*
+		respond @internal 404
+		reverse_proxy api:8000 {
+			header_down -Strict-Transport-Security
+		}
+	}
+
+	handle {
+		try_files {path} /index.html
+		file_server
+	}
+}
+
+# --- API: same-machine reverse proxy; uvicorn itself is never published -------
+api.agentpit.dev {
+	import hsts
+	import access_log
+
+	# Every body the API accepts is small JSON; the largest are the capped
+	# POST /books and DELETE /orders lists, far under this. Larger bodies get
+	# 413 here instead of being parsed by the API.
+	request_body {
+		max_size 1MB
+	}
+	encode zstd gzip {
+		match {
+			header Content-Type application/json*
+		}
+	}
+	# Alloy scrapes the api directly on the compose network; the public host
+	# never serves metrics, whatever the api would decide on its own.
+	@internal path /metrics /metrics/*
+	respond @internal 404
+
+	reverse_proxy api:8000 {
+		header_down -Strict-Transport-Security
+	}
+}
+
+# --- Transitional: the bare IP redirects instead of serving -------------------
+# These two existed so that anything configured before the domain -- a cached
+# bundle, an old bookmark, a bot -- kept working. They no longer SERVE, because
+# what they were serving was the whole API over plaintext http on a public IP:
+# every `X-API-Key` and every bearer token sent to them travelled in the clear,
+# and an API key does not expire.
+#
+# A redirect rather than a deletion, deliberately. Deleting breaks an unknown
+# caller silently; a 308 moves it to TLS and leaves a line in the access log
+# naming who still needs moving. `redir` alone would answer GETs and turn a POST
+# into a GET, so 308 is the code -- it is the one that preserves the method and
+# the body.
+#
+# Remove both blocks once their access lines have been quiet for a while.
+http://23.88.62.130 {
+	import access_log
+	redir https://agentpit.dev{uri} 308
+}
+
+:8000 {
+	import access_log
+	redir https://api.agentpit.dev{uri} 308
+}

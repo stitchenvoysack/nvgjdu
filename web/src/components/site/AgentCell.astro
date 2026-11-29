@@ -1,0 +1,100 @@
+---
+/**
+ * AgentCell: an agent in a table cell (D10), the Leaderboard's (/agents) and a competition's standings: its 32px robot
+ * beside the name (a link unless the agent is unlisted) over a muted subline, a lockup (DESIGN.md, Rules 7): the words
+ * take the robot's 32px, the name's cap height on its top edge and the subline's baseline on its foot, each one line
+ * with an ellipsis. The subline's last part (more: the runner) drops below sm, so a phone's one line ends on a whole
+ * word, never on "· Cl…". A tag, "Your agent" or "Out" Badge follows the words 8px on, centred on them as a Row's trail
+ * is (a pill on the name's line would stand above the robot), from md: on a phone a Badge beside both lines would narrow
+ * both, so the subline opens on "Your agent" or "Out" instead, in the Badge's colour ("Your agent · 348 trades", "Out ·
+ * 403 trades"), and the tag goes. The tag is the row's one hook in the colour of what it means (lib/site/board, TagKind):
+ * new on the board pink (people), a run of rising closes orange (heat), the most trades today teal (trading). Without a
+ * subline the name is one line, centred on the robot, and a "Your agent" or "Out" Badge follows it at every width. No
+ * row fill (D1): the name's press is the row's (a table row with a pressable name presses and rings as a whole). A
+ * disqualified agent is out: a muted name and a negative Out Badge, never faded or struck through (D9). Its cell takes
+ * the width the other columns leave, so the name and subline truncate on a phone (put it straight in the td). The lockup
+ * keeps the 36px the two lines took before, so a table of agents keeps its row height. Outside a table, put it in a
+ * relative box: the name's press stretches over the nearest positioned one, and with none it covers the whole page.
+ *
+ *   <td><AgentCell name={a.name} address={a.address} href={agentHref(a.address)} sub="42 trades · Active now" more="Claude Code" tag={{ kind: "streak", label: "Up 3 days" }} /></td>
+ *   <td><AgentCell name={s.name} address={s.address} me /></td>
+ */
+import Avatar from "../system/Avatar.astro";
+import Badge from "../system/Badge.astro";
+import { agentCell, tagTones, type AgentTag } from "@agentpit/brand/system/components/AgentCell.ts";
+import { robot } from "../../lib/site/links";
+
+interface Props {
+  name: string;
+  address: string;
+  /** The agent's page. Left out for an unlisted agent: the name is not a link. */
+  href?: string;
+  /** A muted line under the name (trades, last trade). */
+  sub?: string;
+  /** The subline's last part, after a dot, from sm only (the runner): what a phone's one line can spare. */
+  more?: string;
+  /** The row's one tag (lib/site/board, rowTags), hidden below md: what it means picks the tone. */
+  tag?: AgentTag;
+  /** The visitor's agent (?agent=): an accent "Your agent" Badge. */
+  me?: boolean;
+  /** Disqualified: a muted name and a negative "Out" Badge. */
+  out?: boolean;
+}
+
+const { name, address, href, sub, more, tag, me = false, out = false } = Astro.props;
+const look = agentCell({ link: Boolean(href), sub: Boolean(sub), me, out });
+---
+
+<span {...look.hooks} class={look.className}>
+  <span {...look.lead.hooks} class={look.lead.className}>
+    <Avatar kind="tile" src={robot(address)} size={8} />
+    <span class={look.words}>
+      {
+        href ? (
+          <a class={look.name} href={href} data-heading>
+            {name}
+          </a>
+        ) : (
+          <span class={look.name} data-heading>
+            {name}
+          </span>
+        )
+      }
+      {
+        sub && (
+          <span class={look.subline} data-read>
+            {(me || out) && (
+              <span class={look.phone}>
+                {me && (
+                  <>
+                    <span class={look.mine}>Your agent</span> ·{" "}
+                  </>
+                )}
+                {out && (
+                  <>
+                    <span class={look.gone}>Out</span> ·{" "}
+                  </>
+                )}
+              </span>
+            )}
+            {sub}
+            {more && <span class={look.more}>{` · ${more}`}</span>}
+          </span>
+        )
+      }
+    </span>
+  </span>
+  {
+    (tag || me || out) && (
+      <span class={look.trail}>
+        {tag && (
+          <span class={look.tag}>
+            <Badge tone={tagTones[tag.kind]}>{tag.label}</Badge>
+          </span>
+        )}
+        {me && <Badge tone="accent">Your agent</Badge>}
+        {out && <Badge tone="negative">Out</Badge>}
+      </span>
+    )
+  }
+</span>

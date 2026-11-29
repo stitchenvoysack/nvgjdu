@@ -1,0 +1,158 @@
+---
+/**
+ * Input: text entry and copyable values (search, sign-in fields, API keys, agent prompts, wallet addresses, code).
+ * A 40px tinted pill (theme.css, tint: paper inside a Card) and a required visible label above it: the label is how
+ * the field is identified (WCAG 1.4.11; the fill is decoration). A search field alone may hide its label (labelHidden):
+ * screen readers still read it, and the ⌕ and a placeholder that names what is searched ("Search agents") say what the
+ * field is. States: one wash over the fill on hover (not inside a popover), the accent outline hugging the pill on
+ * focus, a negative edge when invalid, wash and quiet text when disabled. In a dialog or menu a field (and the copy
+ * field) keeps its hairline edge on a clear fill. The placeholder is muted (quiet once disabled). Text is 13/20 at the
+ * reading weight; on touch screens it is 16px, so iOS never zooms.
+ *
+ *   <Input kind="text" label="Search markets" type="search" name="q" placeholder="Bitcoin, elections…" />
+ *   <Input kind="copy" label="API key" value="ap_live_…" mono />
+ *   <Input kind="block" label="Send to your agent" value={prompt} wrap />
+ *
+ * The copy kinds run copy.js (already hashed in astro.config.ts): it copies the text of the first <p> beside it and
+ * writes "Copy" and "Copied" into the button, so their button is a word, not an icon.
+ */
+import type { HTMLAttributes } from "astro/types";
+import { inputIds, inputParts as part, type InputType } from "@agentpit/brand/system/components/Input.ts";
+import copy from "../../scripts/copy.js?raw";
+
+interface Base {
+  /** The visible label above the field (screen readers only on a search field with labelHidden). Required: it, not the hairline, identifies the field. */
+  label: string;
+  /** A muted line under the field at the reading weight, linked by aria-describedby. */
+  hint?: string;
+  /** The field's id (a script's hook); a random one otherwise. Copy and block kinds put it on the group. */
+  id?: string;
+}
+/** Native input attributes pass through (name, value, placeholder, required, autocomplete, maxlength, inputmode…). */
+type Native = Omit<HTMLAttributes<"input">, "class" | "class:list" | "style" | "id" | "type" | "aria-invalid" | "aria-describedby">;
+type Text = Base &
+  Native & {
+    /** text: one of the seven single-line types below; type="search" adds a leading ⌕. */
+    kind: "text";
+    /** An error message: marks the field invalid (aria-invalid) and replaces the hint, in negative. */
+    error?: string;
+  } & (
+    | {
+        type: "search";
+        /** Hide the label visually (screen readers still read it): the ⌕ and a placeholder naming what is searched say what the field is. Search only. */
+        labelHidden?: boolean;
+      }
+    | {
+        type?: Exclude<InputType, "search">;
+        /** Every other field keeps its label visible. */
+        labelHidden?: never;
+      }
+  );
+type Copy = Base & {
+  /** copy: a read-only one-line value with a Copy button. */
+  kind: "copy";
+  value: string;
+  /** Keys, addresses and code: set in Geist Mono. */
+  mono?: boolean;
+};
+type Block = Base & {
+  /** block: multi-line code or a long prompt in a card-radius well, with Copy inside it at its top end, as the copy field has it. */
+  kind: "block";
+  value: string;
+  /** A prompt or a sentence, not code: wrap its long lines (breaking a long URL) instead of scrolling them sideways. */
+  wrap?: boolean;
+};
+type Props = Text | Copy | Block;
+
+const props = Astro.props;
+const { label, hint } = props;
+const id = props.id ?? `input-${Math.random().toString(36).slice(2, 8)}`;
+const ids = inputIds(id);
+const error = props.kind === "text" ? props.error : undefined;
+const note = error ?? hint;
+const described = note ? ids.note : undefined;
+const search = props.kind === "text" && props.type === "search";
+const labelHidden = props.kind === "text" && props.type === "search" && props.labelHidden === true;
+let native: Native = {};
+if (props.kind === "text") {
+  const { kind: _kind, label: _label, hint: _hint, error: _error, type: _type, id: _id, labelHidden: _labelHidden, ...rest } = props;
+  native = rest;
+}
+const field = part.field(search);
+const code = props.kind === "block" ? part.code(props.wrap === true) : undefined;
+const hinted = part.hint(Boolean(error));
+---
+
+{/* Copy sits inside the field on both copy kinds, at the same place: the copy field's end, a block's top end. */}
+<div
+  class={part.group}
+  id={props.kind === "text" ? undefined : props.id}
+  role={props.kind === "block" ? "group" : undefined}
+  aria-labelledby={props.kind === "block" ? ids.label : undefined}
+  aria-describedby={props.kind === "block" ? described : undefined}
+>
+  {
+    props.kind === "text" ? (
+      <label class={part.label(labelHidden)} for={id}>
+        {label}
+      </label>
+    ) : (
+      <span class={part.caption} id={ids.label}>
+        {label}
+      </span>
+    )
+  }
+  {
+    props.kind === "text" && (
+      <div class={part.box}>
+        {search && (
+          <span class={part.glyph} aria-hidden="true">
+            ⌕
+          </span>
+        )}
+        <input
+          {...native}
+          {...field.hooks}
+          class={field.className}
+          id={id}
+          type={props.type ?? "text"}
+          aria-invalid={error ? "true" : undefined}
+          aria-describedby={described}
+        />
+      </div>
+    )
+  }
+  {
+    props.kind === "copy" && (
+      <div {...part.copy.hooks} class={part.copy.className} role="group" aria-labelledby={ids.label} aria-describedby={described}>
+        <p class={part.value(props.mono === true)}>{props.value}</p>
+        <span class={part.holder} hidden>
+          <button {...part.button.hooks} class={part.button.className} type="button" aria-live="polite">
+            Copy
+          </button>
+        </span>
+        <script is:inline set:html={copy} />
+      </div>
+    )
+  }
+  {/* One line: whitespace-pre would show any indentation inside the <p>, and copy.js would copy it. A wrapped block
+      keeps the value's own line breaks (pre-wrap) and breaks a long word or URL at the edge. */}
+  {
+    props.kind === "block" && code && (
+      <div {...part.well.hooks} class={part.well.className}>
+        <p {...code.hooks} class={code.className}><code class={part.scroll(props.wrap === true)}>{props.value}</code></p>
+        <span {...part.wellCopy.hooks} class={part.wellCopy.className} hidden>
+          <button {...part.button.hooks} class={part.button.className} type="button" aria-live="polite">
+            Copy
+          </button>
+        </span>
+        <script is:inline set:html={copy} />
+      </div>
+    )
+  }
+  {note && (
+    <p {...hinted.hooks} class={hinted.className} id={described}>
+      {note}
+    </p>
+  )}
+</div>

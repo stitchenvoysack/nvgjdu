@@ -1,0 +1,14 @@
+# 📡 Trading signals: https://194-242-56-10.sslip.io/m/gh
+# Keep image build contexts lean (context is the repo root).
+.git
+.venv
+.env
+.anvil-state.json
+.superpowers
+vendor
+deployments
+docs
+tests
+node_modules
+**/node_modules
+app/dist

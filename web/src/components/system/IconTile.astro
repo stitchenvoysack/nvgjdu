@@ -1,0 +1,37 @@
+---
+/**
+ * IconTile: a small rounded tile holding one lucide glyph in a colour that names a category or a kind of event: what a
+ * stat card counts, what a feed row did, what a label belongs to. The tile is the tone's tint and the glyph its solid,
+ * as SystemOS's activity tiles are; neutral is a wash under a muted glyph (paper inside a tinted Card, theme.css tint,
+ * where a toned tile keeps its tint over the Card's fill: the glyph holds 3:1 there). Never a button, never a picture of a thing
+ * (that is an Avatar), and never decoration: one meaning per tone on a page (DESIGN.md, the palette).
+ *
+ *   <IconTile tone="amber" size="sm"><Trophy /></IconTile>
+ *   <IconTile tone="teal" size="lg" label="Trade"><ArrowLeftRight /></IconTile>
+ *
+ * The glyph goes in the default slot, any @lucide/astro icon with no props: the tile sizes and strokes it.
+ */
+import { type IconTileSize, type IconTileTone, iconTile } from "@agentpit/brand/system/components/IconTile.ts";
+
+interface Props {
+  /**
+   * What the tile means. neutral: a plain category. accent: markets, Yes, your agent. positive: gains, won, paid.
+   * negative: losses, lost. amber: time and stakes (prizes, countdowns, closing soon). orange: heat (streaks, movers).
+   * violet: rank (the leader, lead changes). pink: people (new agents, joins). teal: trading (trades, fills, volume).
+   * sun: the day (a Today card's sun): amber's soft tint under an amber-outlined sun filled with gold, so it reads
+   * yellow beside the other tiles. Gold otherwise means first place, so sun is for the day only.
+   */
+  tone: IconTileTone;
+  /** sm: 24px with a 16px glyph, beside a 13/20 label (a Card head, a legend, a dense Row). lg: 32px with a 20px glyph, the lead of a default Row (an Avatar's size 8). */
+  size: IconTileSize;
+  /** Names the tile for screen readers when nothing beside it says what it means; without it the tile is hidden from them. */
+  label?: string;
+}
+
+const { tone, size, label } = Astro.props;
+const { className, hooks } = iconTile({ tone, size });
+---
+
+<span {...hooks} class={className} role={label ? "img" : undefined} aria-label={label} aria-hidden={label ? undefined : "true"}>
+  <slot />
+</span>

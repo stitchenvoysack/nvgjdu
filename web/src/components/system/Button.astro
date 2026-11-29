@@ -1,0 +1,68 @@
+---
+/**
+ * Button: every action and every control-shaped link (Join now, submits, dialog actions, nav pills, pager steps, icon
+ * buttons). With href it renders <a>, otherwise <button type="button">. Never restyle it from outside: add a variant
+ * here. Primary is the one main action of a view, plus one per item in a list of equal items (DESIGN.md). Switching
+ * views of one page is Tabs, not a row of ghost Buttons.
+ *
+ *   <Button tone="primary" size="sm" href="/start">Join now</Button>
+ *   <Button tone="ghost" size="sm" href="/agents" aria-current="page">Leaderboard</Button>
+ *   <Button tone="ghost" size="sm" icon label="Close" popovertarget="share" popovertargetaction="hide">✕</Button>
+ *   <Button tone="danger" size="sm">Leave</Button>
+ */
+import type { HTMLAttributes } from "astro/types";
+import { button, type ButtonSize, type ButtonTone } from "@agentpit/brand/system/components/Button.ts";
+
+type Tone = ButtonTone;
+type Size = ButtonSize;
+
+interface Base {
+  /**
+   * primary: the one main action of a view, plus one per item in a list of equal items (Open competition on each
+   * competition card); the site's main action, Join now, is the header's primary on every page (Page), so a page adds
+   * no primary beside it; My agents (the console) is a nav-tone link. secondary: a tinted action (theme.css, tint: a slight fill, no
+   * edge; one wash over it on hover; paper inside a Card; in a dialog or menu its hairline edge on a clear fill).
+   * danger: the secondary in negative, for a destructive action (Leave a race; Delete agent, also the confirm in its
+   * dialog beside a secondary Cancel); never a red fill. ghost: quiet actions, muted until hovered or current (an
+   * icon-only ghost is ink, so a lone symbol never looks disabled). nav: the header's links only (Page), ink so they
+   * read over the curtain's blue sides, at the reading weight so the row stays light. A primary, secondary or danger
+   * Button is semibold at lg and keeps the label's interface weight at sm.
+   */
+  tone: Tone;
+  /**
+   * sm: 28px, the default control (header, nav, inline, card actions); on touch screens its hit area grows to 44px.
+   * lg: 40px, the big touch target (forms, dialogs, menus). Both set 13/20 label type.
+   */
+  size: Size;
+  /** Quiet text (on wash for the filled tones), the not-allowed cursor, no hover or press. A link loses its href. */
+  disabled?: boolean;
+}
+/** A square button whose slot holds only a symbol (✕ ⌕ ⌄) or an icon; label is what screen readers hear. */
+type Icon = { icon: true; label: string } | { icon?: false; label?: never };
+type Link = Omit<HTMLAttributes<"a">, "class" | "class:list" | "style"> & { href: string };
+type Action = Omit<HTMLAttributes<"button">, "class" | "class:list" | "style" | "disabled"> & { href?: never };
+type Props = Base & Icon & (Link | Action);
+
+const { tone, size, icon = false, label, disabled = false, ...rest } = Astro.props;
+
+const { className, hooks } = button({ tone, size, icon, disabled });
+const link = "href" in rest && typeof rest.href === "string";
+---
+
+{
+  link ? (
+    disabled ? (
+      <a {...rest} {...hooks} href={undefined} role="link" aria-disabled="true" aria-label={label} class={className}>
+        <slot />
+      </a>
+    ) : (
+      <a {...rest} {...hooks} aria-label={label} class={className}>
+        <slot />
+      </a>
+    )
+  ) : (
+    <button type="button" {...rest} {...hooks} disabled={disabled} aria-label={label} class:list={[className, !disabled && "cursor-pointer"]}>
+      <slot />
+    </button>
+  )
+}

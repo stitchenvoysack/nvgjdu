@@ -1,0 +1,144 @@
+---
+/**
+ * TrendChart: one series over time under a Card's figure, by the chart rules in DESIGN.md. A 2px line over an area
+ * that fades from the series' tint to nothing; signed money splits at a solid zero rule (positive above, negative below
+ * on a flat negative tint); an optional dashed reference ("00:00 UTC · +$21,521") labelled on a paper halo; an end dot
+ * on a tint halo that dips in opacity while the data is live; the days under it. With tips, hovering marks the nearest
+ * point (a guide and its dot) and shows its tooltip. No gridlines, no dimming.
+ * 144px tall, 176px from sm, and it grows to fill a Card that a taller neighbour stretches. Fewer than two points draw
+ * nothing: the Card's figure stands alone.
+ *
+ *   <Card size="panel" title="Earned" figure={{ value: "+$16,407", unit: "since Nov 16", change: "−$5,114", sub: "since 00:00 UTC" }}>
+ *     <ChartLine slot="icon" class="size-4" />
+ *     <TrendChart id="earned" tone="signed" points={series} reference={{ at: midnight, label: "00:00 UTC · +$21,521" }} axis={["Nov 16", "Nov 17", "Now"]} label="…" live />
+ *   </Card>
+ */
+import Sheet from "../system/Sheet.astro";
+import { trendChart, trendIds, type TrendTone } from "@agentpit/brand/system/components/TrendChart.ts";
+
+interface Props {
+  /** The series, oldest first: `at` is any increasing number (a timestamp), `value` what is plotted. */
+  points: readonly { at: number; value: number }[];
+  /** The chart in words, for screen readers ("Earned from $0 on Nov 16 to +$16,407 now"). */
+  label: string;
+  /** Unique on the page: it prefixes the clip and gradient ids (the kit shows a chart per scheme on one page). */
+  id: string;
+  /**
+   * signed: money, positive above zero and negative below, zero always in range. ink: a neutral single series (a price).
+   * A palette hue: the series of a category or a ranked agent (DESIGN.md, Charts: accent, violet, pink, orange, teal).
+   */
+  tone: TrendTone;
+  /**
+   * A dashed muted guide from `at` to the right edge, with its label: at the value the series had then, or at `value`
+   * (a bet's average buy price), which the plot then always spans.
+   */
+  reference?: { at: number; label: string; value?: number };
+  /** The end dot's halo dips in opacity on the live rhythm (motion-safe only). */
+  live?: boolean;
+  /** The least value range the plot spans, so a move of cents never fills the height (for example 1% of what was deposited). */
+  floor?: number;
+  /** Labels spread evenly under the plot: the first day, the days between, "Now". */
+  axis?: readonly string[];
+  /**
+   * One tooltip per point, oldest first ("Nov 21 · +$43,374"). Hovering the plot then picks the nearest point: a guide
+   * down the plot and a dot on the line mark it, and its tooltip shows over the chart (DESIGN.md, Charts).
+   */
+  tips?: readonly string[];
+}
+
+const { points, label, id, tone, reference, live = false, floor = 0, axis = [], tips } = Astro.props;
+const c = trendChart({ points, tone, reference, live, floor, tips });
+const ids = trendIds(id);
+const { ref, end } = c;
+---
+
+{
+  c.drawn && (
+    <div class={c.className}>
+      <div {...c.plotBox.hooks} class={c.plotBox.className} role="img" aria-label={label}>
+        <svg class={c.svg} aria-hidden="true">
+          {c.signed && <line x1="0" x2="100%" y1={`${c.zero / 10}%`} y2={`${c.zero / 10}%`} class={c.zeroRule} stroke-width="1" />}
+          <svg viewBox="0 0 1000 1000" preserveAspectRatio="none" width="100%" height="100%" overflow="visible">
+            <defs>
+              <linearGradient id={ids.fade} x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0" stop-color="currentColor" class={c.fade} />
+                <stop offset="1" stop-color="currentColor" stop-opacity="0" class={c.fade} />
+              </linearGradient>
+              <clipPath id={ids.up}>
+                <rect x="-50" y="-200" width="1100" height={c.zero + 200} />
+              </clipPath>
+              <clipPath id={ids.down}>
+                <rect x="-50" y={c.zero} width="1100" height={1200 - c.zero} />
+              </clipPath>
+            </defs>
+            {!c.flat && c.side !== "down" && <path d={c.area} fill={`url(#${ids.fade})`} clip-path={`url(#${ids.up})`} />}
+            {c.side !== null && c.side !== "up" && <path d={c.area} class={c.below} clip-path={`url(#${ids.down})`} />}
+            {c.lines.map((l) => (
+              <path
+                d={c.line}
+                class={l.className}
+                fill="none"
+                stroke-width="2"
+                stroke-linejoin="round"
+                stroke-linecap="round"
+                vector-effect="non-scaling-stroke"
+                clip-path={l.clip ? `url(#${ids[l.clip]})` : undefined}
+              />
+            ))}
+          </svg>
+          {ref && (
+            <>
+              <line x1={`${ref.x}%`} x2="100%" y1={`${ref.y}%`} y2={`${ref.y}%`} class={c.refLine} stroke-width="1" stroke-dasharray="3 3" />
+              <text
+                x={ref.left ? `${ref.x}%` : "100%"}
+                y={`${ref.labelY}%`}
+                dy="-8"
+                text-anchor={ref.left ? "start" : "end"}
+                {...c.ring}
+                class={c.refLabel}
+                stroke-width="4"
+                stroke-linejoin="round"
+                paint-order="stroke"
+              >
+                {ref.label}
+              </text>
+            </>
+          )}
+          {end && (
+            <>
+              <circle {...c.halo.hooks} cx="100%" cy={`${end.y / 10}%`} r="8" class={c.halo.className} />
+              <circle cx="100%" cy={`${end.y / 10}%`} r="3.5" {...c.ring} class={c.dot} stroke-width="2" paint-order="stroke" />
+            </>
+          )}
+        </svg>
+        {c.hits.length > 0 && (
+          <div class={c.columns}>
+            {c.hits.map((h) => (
+              <span {...h.hooks} class={h.className}>
+                <svg {...h.mark.hooks} class={h.mark.className} aria-hidden="true">
+                  <line x1={`${h.cx}%`} x2={`${h.cx}%`} y1="0" y2="100%" class={h.guide} stroke-width="1" />
+                  <circle cx={`${h.cx}%`} cy={`${h.cy}%`} r="8" class={h.halo} />
+                  <circle cx={`${h.cx}%`} cy={`${h.cy}%`} r="3.5" {...c.ring} class={h.dot} stroke-width="2" paint-order="stroke" />
+                </svg>
+                {h.tip && (
+                  <Sheet kind="tooltip" above align={h.align}>
+                    {h.tip}
+                  </Sheet>
+                )}
+              </span>
+            ))}
+          </div>
+        )}
+      </div>
+      {
+        axis.length > 0 && (
+          <p class={c.axis} aria-hidden="true">
+            {axis.map((a) => (
+              <span>{a}</span>
+            ))}
+          </p>
+        )
+      }
+    </div>
+  )
+}

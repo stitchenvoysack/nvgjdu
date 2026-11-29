@@ -1,0 +1,22 @@
+/*
+ * The console's Tailwind entry, the twin of the site's web/src/styles/system.css: the design system's theme, then its
+ * shared component sheets (the same two files the site loads), then the sources. source(none): Tailwind reads classes
+ * only from the paths below (the tests and fixtures name off-system classes on purpose). The Allo fonts and the icons
+ * are the site's own files (web/public, served by Vite's publicDir); Geist Mono comes from fontsource, as one weight.
+ */
+@import "tailwindcss" source(none);
+@import "@agentpit/brand/system/theme.css";
+@import "@agentpit/brand/system/components.css";
+@import "@fontsource-variable/geist-mono";
+@source "../index.html";
+@source "./*.tsx";
+@source "./pages/*.tsx";
+@source "./system/*.tsx";
+@source "./site/*.tsx";
+@source "../../packages/brand/system/components/*.ts";
+
+@layer base {
+  :root {
+    --font-geist-mono: "Geist Mono Variable";
+  }
+}

@@ -1,0 +1,37 @@
+---
+/**
+ * MarketTile: a market's picture: Polymarket's icon in the tile, or, when there is none, the market's topic icon (from
+ * lib/marketIcon) on an edged tile, so it holds inside a Card where only a Badge may wash. At size 8 it is a lockup's
+ * picture (DESIGN.md, Rules 7): a Row's lead or a MarketCard's head, the title over one line beside it taking its 32px,
+ * edge included.
+ *
+ *   <MarketTile icon={card.icon} title={card.title} category={card.category} size={8} />
+ */
+import Avatar from "../system/Avatar.astro";
+import { marketTile, type MarketTileSize } from "@agentpit/brand/system/components/MarketTile.ts";
+import { marketIcon } from "../../lib/marketIcon";
+
+interface Props {
+  /** Polymarket's picture URL, or null. */
+  icon: string | null;
+  /** The market's question or event title: picks the fallback icon. */
+  title: string;
+  category: string | null;
+  size: MarketTileSize;
+}
+
+const { icon, title, category, size } = Astro.props;
+const look = marketTile({ title, category, size });
+// The topic glyph as the site's lucide component: lib/marketIcon picks it with brand/marketIcon, as the recipe's icon.
+const Icon = marketIcon({ question: title, category });
+---
+
+{
+  icon ? (
+    <Avatar kind="tile" src={icon} size={size} />
+  ) : (
+    <span class={look.className}>
+      <Icon class={look.glyph} aria-hidden="true" />
+    </span>
+  )
+}

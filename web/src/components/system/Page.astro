@@ -1,0 +1,311 @@
+---
+/**
+ * Page: the document shell of every system page (colour scheme, fonts, the sky field (the curtain), the docking glass
+ * header, main and the minimal footer), the one shell every page renders through. Only Page writes
+ * z-* classes and opacity-10, and only Page uses glass. Only Page stacks things over the content: a bar that sticks
+ * under the header marks itself data-sticky (Page.css). Its classes and hooks are its recipe's
+ * (packages/brand/system/components/Page.ts) and its look is Page.css beside it, shared with the console's twin
+ * (app/src/system/Page.tsx), which renders the same header, main and footer.
+ *
+ *   <Page title="AgentPit" sky column="none">…Sentences…</Page>
+ *   <Page title="Leaderboard" sky="top" column="page"><PageHead … />…the main visual…<section data-sky-end>…</Page>
+ *   <Page title="Rules" sky={false} column="text"><article class="prose">…</article></Page>
+ *   <Page title="Sign in" sky={false} column="page" centred>…one short task in a narrow column…</Page>
+ *
+ * A centred page (`centred`) is one short task, such as the console's sign-in: main is the first screen under the
+ * header (the small viewport, so a phone's browser bars never push it off centre), its column sits in the middle of it
+ * and the footer starts below the fold.
+ *
+ * The lit top (sky="top") lights a data page's first screen (behind a switch: LIT_TOP below, on): the field hangs
+ * behind the header, the PageHead and the main visual, down to the top of the first [data-sky-end] the page shows (the
+ * block after its main visual; never more than one screen, phones included), and fades to paper over its last 240px. It
+ * follows the scheme (a night palette in dark), drifts while on screen (not under reduced motion) and keeps every line
+ * over it at 4.5:1 (field.js).
+ *
+ * The header carries the site's one primary action on every page: Join now (filled, no glyph: short, so the capsule
+ * stays compact), which links to /start, where every way in is laid out; with `send` it opens that page's own dialog
+ * instead (a race's entry). My agents (the console) sits beside it as a quiet nav-tone link; on a phone both are in the menu, Join now
+ * filled at its foot. So a PageHead never repeats it (its actions stay secondary).
+ *
+ * Scripts are inline copies of files already hashed in astro.config.ts (field.js for the sky, reveal.js for Sentence
+ * pages), minified at build (lib/scripts.ts), so the CSP does not change. No processed <script>, no style="" and no
+ * define:vars.
+ */
+import { Font } from "astro:assets";
+import { Menu, X } from "@lucide/astro";
+import { page, pageBody } from "@agentpit/brand/system/components/Page.ts";
+// The mark and SKALE's wordmark, one file each for the site and the console (Page.tsx draws the same two).
+import logo from "@agentpit/brand/system/logo.svg?raw";
+import Skale from "@agentpit/brand/system/skale.svg";
+import "../../styles/system.css";
+import { canonical, cta, footer, identity, legal, nav, ogCards, site } from "../../content/site";
+import { graph, organization, website, type Node } from "../../lib/seo";
+import field from "../../scripts/field.js?raw";
+import reveal from "../../scripts/reveal.js?raw";
+import short from "../../scripts/short.js?raw";
+import tags from "../../scripts/tags.js?raw";
+import { curtain, top } from "../chips/fields";
+import Button from "./Button.astro";
+import Sheet from "./Sheet.astro";
+
+interface Props {
+  title: string;
+  description?: string;
+  /**
+   * true: the drifting sky field (the curtain) and grain behind the whole page, light or dark with the OS (by day blue
+   * pools on white, at night the same glowing out of the dark paper; plain paper without JS), and muted at its sky
+   * value (--muted-sky). "top": the lit top of a data page, light or dark with the OS, down to the page's
+   * [data-sky-end] (plain paper without JS), with muted at its sky value. false: plain paper, light or dark with the
+   * OS.
+   */
+  sky: boolean | "top";
+  /**
+   * page: a 1080px column with the gutter. text: a 720px reading column. none: a bare main for Sentence pages, which
+   * also turns on the scroll reveal.
+   */
+  column: "page" | "text" | "none";
+  /** Main fills the first screen under the header and holds the column in its middle; the footer starts below the fold. */
+  centred?: boolean;
+  /** Keep the page out of search results (no canonical link either). */
+  noindex?: boolean;
+  /**
+   * The page's own path ("/agents", "/agents/0x…"): its canonical URL, and the address its Open Graph and Twitter cards
+   * share. The live pages set it; a kit page leaves it out.
+   */
+  path?: string;
+  /**
+   * The link preview (Open Graph and Twitter), a path to a PNG at 1200x630: an agent's or a race's card from the API,
+   * stamped by the hour in the path (lib/share/serve, card); else the path's card (ogCards, /og/<name>.png, drawn at
+   * build) or the site's (/og/site.png).
+   */
+  image?: string;
+  /** Extra schema.org nodes for this page (an article, an FAQ, breadcrumbs); Organization and WebSite are always there. */
+  schema?: readonly Node[];
+  /**
+   * The id of the page's own dialog that the header's Join now opens (a race's entry dialog). Left out, Join now goes to
+   * /start, where every way in is laid out, and My agents stays as it is for coming back.
+   */
+  send?: string;
+}
+
+const { title, description = site.description, sky, column, centred = false, noindex = false, send, path: own, schema = [] } = Astro.props;
+// Search and sharing, for a page that names its path: its canonical URL, its share card and the schema.org graph.
+const shared = own !== undefined;
+const url = shared ? canonical(own) : "";
+const image = canonical(Astro.props.image ?? (own && own in ogCards ? `/og${own}.png` : "/og/site.png"));
+const ld = shared ? graph([organization(identity()), website(identity()), ...schema]) : "";
+const path = Astro.url.pathname;
+const year = new Date().getFullYear();
+const p = page({ sky, column, centred });
+const links = nav.map((link) => ({ ...link, current: path.startsWith(link.href) }));
+// The whole curtain (the landing) and the lit top (data pages). The lit top has a switch: LIT_TOP turns it on or off on
+// every page (on, and calm: components/chips/fields.ts, top).
+const LIT_TOP = true;
+const curtained = sky === true;
+const lit = sky === "top" && LIT_TOP;
+// field.js draws every lit field on a page from one copy: the lit top carries it, so a Send card under it need not.
+const scripts = Astro.locals as { skyScript?: boolean };
+if (lit) scripts.skyScript = true;
+// The mark is drawn once, in the header (its file's paths, as #logo-mark); the footer's watermark reuses it with <use>.
+const opened = logo.indexOf(">") + 1;
+const mark = { viewBox: logo.slice(0, opened).split('viewBox="')[1]?.split('"')[0], drawing: logo.slice(opened, logo.lastIndexOf("</svg>")) };
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    {
+      noindex ? (
+        <meta name="robots" content="noindex" />
+      ) : (
+        shared && (
+          <Fragment>
+            <link rel="canonical" href={url} />
+            <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1" />
+          </Fragment>
+        )
+      )
+    }
+    {
+      shared && (
+        <Fragment>
+          <link rel="alternate" type="text/markdown" href="/llms.txt" title="AgentPit for language models" />
+          <meta property="og:type" content="website" />
+          <meta property="og:locale" content="en_US" />
+          <meta property="og:url" content={url} />
+          <meta property="og:title" content={title} />
+          <meta property="og:description" content={description} />
+          <meta property="og:site_name" content={site.name} />
+          <meta property="og:image" content={image} />
+          <meta property="og:image:width" content="1200" />
+          <meta property="og:image:height" content="630" />
+          <meta property="og:image:alt" content={title} />
+          <meta name="twitter:card" content="summary_large_image" />
+          <meta name="twitter:title" content={title} />
+          <meta name="twitter:description" content={description} />
+          <meta name="twitter:image" content={image} />
+          <meta name="twitter:image:alt" content={title} />
+          <script type="application/ld+json" is:inline set:html={ld} />
+        </Fragment>
+      )
+    }
+    {/* One icon with no media query, 96px (search engines want a multiple of 48), then the light and dark ones browsers pick. */}
+    <link rel="icon" href="/icon-dark.png" type="image/png" sizes="96x96" />
+    <link rel="icon" href="/icon-dark.png" type="image/png" media="(prefers-color-scheme: light)" />
+    <link rel="icon" href="/icon-light.png" type="image/png" media="(prefers-color-scheme: dark)" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    {/* A Sentence page paints once its first screen has arrived whole, the h1 and the sentence peeking in under it
+        (which ends in #first-screen), so a slow connection never shows it half set and then moves it. */}
+    {column === "none" && <link rel="expect" href="#first-screen" blocking="render" />}
+    <link rel="preload" href="/fonts/allo/AlloUI10.woff2" as="font" type="font/woff2" crossorigin />
+    {/* Every page sets titles in Allo Display, whose font-display is block. */}
+    <link rel="preload" href="/fonts/allo/AlloDisplay.woff2" as="font" type="font/woff2" crossorigin />
+    <Font cssVariable="--font-geist-mono" />
+  </head>
+  <body class={pageBody}>
+    {/* A page too short to scroll is marked on the root, so its header stays the open bar (short.js, hashed). */}
+    <script is:inline set:html={short} />
+    <a class={p.skip.className} href="#main">Skip to content</a>
+
+    {
+      curtained && (
+        <div class="pointer-events-none fixed inset-x-0 top-0 -z-10 overflow-hidden" aria-hidden="true" data-sky data-config={JSON.stringify(curtain)}>
+          <canvas class="size-full" />
+          <div class="absolute inset-0 mix-blend-overlay" data-grain />
+          <script is:inline set:html={field} />
+        </div>
+      )
+    }
+    {/* The lit top: field.js sets its height, down to the page's [data-sky-end]; its last 240px fade to paper. */}
+    {
+      lit && (
+        <div class="pointer-events-none absolute inset-x-0 top-0 -z-10 overflow-hidden" aria-hidden="true" data-sky="top" data-drift data-config={JSON.stringify(top)}>
+          <canvas class="size-full" />
+          <div class="absolute inset-0 mix-blend-overlay" data-grain />
+          <div class="absolute inset-x-0 bottom-0 fade-paper" data-sky-fade />
+          <script is:inline set:html={field} />
+        </div>
+      )
+    }
+
+    {/* A full-width bar at the top that folds into a floating glass capsule over the first 80px of scroll. */}
+    <header class={p.bar.className} {...p.bar.hooks}>
+      <div class={p.capsule.className} {...p.capsule.hooks}>
+        {/* The name as the link's own text (not an aria-label), so search engines read the brand on every page. */}
+        <a class={p.logo.className} href="/" {...p.logo.hooks}>
+          <svg class={p.mark.className} viewBox={mark.viewBox} fill="currentColor" aria-hidden="true"><g id="logo-mark" set:html={mark.drawing} /></svg>
+          <span class="sr-only">{site.name}</span>
+        </a>
+        <div class={p.end.className}>
+          <nav class={p.nav.className} aria-label="Site">
+            {
+              links.map((link) => (
+                <Button tone="nav" size="sm" href={link.href} aria-current={link.current ? "page" : undefined}>
+                  {link.label}
+                </Button>
+              ))
+            }
+          </nav>
+          <div class={p.actions.className}>
+            <Button tone="nav" size="sm" href={cta.href}>
+              {cta.label}
+            </Button>
+            {send ? (
+              <Button tone="primary" size="sm" popovertarget={send}>
+                Join now
+              </Button>
+            ) : (
+              <Button tone="primary" size="sm" href="/start">
+                Join now
+              </Button>
+            )}
+          </div>
+          <div class={p.toggle.className}>
+            <Button tone="ghost" size="sm" icon label="Menu" popovertarget="site-menu">
+              <Menu class={p.shut.className} aria-hidden="true" {...p.shut.hooks} />
+              <X class={p.open.className} aria-hidden="true" {...p.open.hooks} />
+            </Button>
+          </div>
+          {/* Page.css turns the button into ✕ while this menu is open, by its id. */}
+          <Sheet kind="menu" id="site-menu" label="Menu" items={[...links, { label: cta.label, href: cta.href, current: false }]}>
+            {send ? (
+              <Button tone="primary" size="lg" popovertarget={send}>
+                Join now
+              </Button>
+            ) : (
+              <Button tone="primary" size="lg" href="/start">
+                Join now
+              </Button>
+            )}
+          </Sheet>
+        </div>
+      </div>
+    </header>
+
+    <main id="main" class={p.main.className} {...p.main.hooks}>
+      {
+        p.column ? (
+          <div class={p.column.className}>
+            <slot />
+          </div>
+        ) : (
+          <slot />
+        )
+      }
+    </main>
+
+    {/* Over the sky the footer keeps to the Sentence column, like the header bar, on its own paper band. */}
+    <footer class={p.footer.className} {...p.footer.hooks}>
+      <div class={p.footerColumn.className}>
+        <div class={p.groups.className}>
+          {
+            footer.map((group) => (
+              <nav class={p.group.className} aria-label={group.title}>
+                <h2 class={p.heading.className} {...p.heading.hooks}>
+                  {group.title}
+                </h2>
+                {group.links.map((link) => (
+                  <a class={p.link.className} href={link.href} {...p.link.hooks}>
+                    {link.label}
+                  </a>
+                ))}
+              </nav>
+            ))
+          }
+        </div>
+        <div class={p.fine.className}>
+          <p class={p.legal.className}>
+            <span>© {year} {site.team}</span>
+            {
+              legal.map((link) => (
+                <a class={p.legalLink.className} href={link.href}>
+                  {link.label}
+                </a>
+              ))
+            }
+          </p>
+          <a class={p.runs.className} href={site.skale}>
+            Runs on <Skale class={p.skale.className} role="img" aria-label="SKALE" /> · Prizes paid in SKL
+          </a>
+        </div>
+        <p class={p.note.className}>
+          Paper money, no stakes, no affiliation with Polymarket. Person avatars: Glyphs by Matt Houser,{" "}
+          <a class={p.noteLink.className} href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>.
+        </p>
+        <div class={p.watermark.className} aria-hidden="true" {...p.watermark.hooks}>
+          <svg class={p.watermarkMark.className} viewBox={mark.viewBox} fill="currentColor"><use href="#logo-mark" /></svg>
+        </div>
+      </div>
+    </footer>
+
+    {column === "none" && <script is:inline set:html={reveal} />}
+    {/* The campaign tags a visitor arrived with (ref, utm_*) ride on to the site's own links (tags.js, hashed). */}
+    <script is:inline set:html={tags} />
+    {/* Cloudflare Web Analytics, in production only (the CSP allows its one origin). */}
+    {import.meta.env.PROD && <script is:inline defer src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon={JSON.stringify({ token: "6e384d3f41cc423d9efbbc46d3578b6e" })} />}
+  </body>
+</html>

@@ -1,0 +1,202 @@
+---
+/**
+ * /kit/sheet: a live dialog (a short one, and one with a sub line whose body scrolls), menu and tooltip (centred, and
+ * hung inward at a row's two ends), then a locked dialog and a menu whose items act, each with its code; last the bet
+ * dialog (BetSheet) on live data: the leaderboard's first agent's latest bets open its one sheet, fetched as it opens,
+ * and a bet it does not have shows the failure. Development only (404 in production) and noindex. The specimens and
+ * their code come from _specimens.ts.
+ */
+import { chance, dollars, signedDollars } from "@agentpit/brand/format";
+import design from "@agentpit/brand/system/DESIGN.md?raw";
+import { betDialog } from "@agentpit/brand/system/components/BetSheet.ts";
+import { Link, Send } from "@lucide/astro";
+import Button from "../../../components/system/Button.astro";
+import Input from "../../../components/system/Input.astro";
+import Row from "../../../components/system/Row.astro";
+import Sheet from "../../../components/system/Sheet.astro";
+import BetSheet from "../../../components/site/BetSheet.astro";
+import MarketTile from "../../../components/site/MarketTile.astro";
+import { agent, leaderboard } from "../../../lib/api";
+import { usage } from "../_design";
+import Md from "../_Md.astro";
+import Code from "../_parts/Code.astro";
+import Frame from "../_parts/Frame.astro";
+import Shell from "../_parts/Shell.astro";
+import { confirmDelete, dialog, dialogLong, locked, menu, menuActions, sheetCode, tooltip, tooltipEdges } from "../_specimens";
+
+export const prerender = false;
+if (import.meta.env.PROD) return new Response(null, { status: 404 });
+
+const doc = usage(design, "Sheet");
+// The bet dialog on live data: the leaderboard's first agent and its latest two bets.
+const first = (await leaderboard())?.[0];
+const profile = first ? await agent(first.address) : undefined;
+const bets = profile?.bets.slice(0, 2) ?? [];
+const betCode = `<ul class="divide-y divide-line">
+  <Row density="default" title={bet.title} sub="$2,500 on No at 96%" value="+$104" popovertarget="bet" item={bet.id}>
+    <MarketTile slot="lead" icon={bet.icon} title={bet.title} category={bet.category} size={8} />
+  </Row>
+</ul>
+<BetSheet src={\`/agents/\${p.address}/bets\`} />   once on the page: /agents/<address>/bets/<id> is the bet's sheet`;
+---
+
+<Shell slug="sheet">
+  <section id="dialog" class="flex flex-col gap-4">
+    <h2 class="text-body text-ink" data-heading>Dialog</h2>
+    <Frame code={sheetCode.dialog}>
+      <div class="flex flex-wrap items-center gap-3">
+        <Button {...dialog.opener.props}>{dialog.opener.text}</Button>
+      </div>
+      <Sheet kind="dialog" id={dialog.id} title={dialog.title}>
+        <p>{dialog.body}</p>
+        <Fragment slot="actions">
+          {dialog.actions.map((b) => <Button {...b.props}>{b.text}</Button>)}
+        </Fragment>
+      </Sheet>
+    </Frame>
+    <p class="max-w-text text-label text-muted" data-read>
+      The title is body type at the interface weight, a heading of the box rather than the page, beside the ✕. 544px wide and 20px in, a Card's padding; below 640px the dialog is a bottom
+      sheet. Two actions keep to the end, secondary then primary. wide (960px) is for a dialog that works side by side,
+      <a class="link text-ink transition-colors hover:text-accent" href="/kit/share#studio">the share studio</a>; below 640px its actions stand two by two, and a primary left alone spans the last row.
+    </p>
+    <Frame code={sheetCode.long}>
+      <div class="flex flex-wrap items-center gap-3">
+        <Button {...dialogLong.opener.props}>{dialogLong.opener.text}</Button>
+      </div>
+      <Sheet kind="dialog" id={dialogLong.id} title={dialogLong.title} sub={dialogLong.sub}>
+        <ul class="divide-y divide-line">
+          {dialogLong.rows.map((r) => <Row {...r.props} />)}
+        </ul>
+        <Fragment slot="actions">
+          {dialogLong.actions.map((b) => <Button {...b.props}>{b.text}</Button>)}
+        </Fragment>
+      </Sheet>
+    </Frame>
+    <p class="max-w-text text-label text-muted" data-read>
+      sub is a muted line under the title: where the thing stands. The dialog is never taller than the screen: the title row and the actions stay and the body scrolls between them, edge to edge. A lone
+      action spans the dialog. While it is open the page behind is dimmed, blurred and still (no scroll, no pointer), so a click outside only closes it.
+    </p>
+  </section>
+
+  <section id="menu" class="flex flex-col gap-4">
+    <h2 class="text-body text-ink" data-heading>Menu</h2>
+    <Frame code={sheetCode.menu}>
+      {/* A menu drops under its opener with right edges aligned, so the opener sits at the end of the row. */}
+      <div class="flex flex-wrap items-start justify-end gap-3" data-menu-stage>
+        <Button {...menu.opener.props}>{menu.opener.text}</Button>
+        <Sheet kind="menu" id={menu.id} label={menu.label} items={menu.items} />
+      </div>
+    </Frame>
+    <p class="max-w-text text-label text-muted" data-read>Items at the reading weight; the current page takes the wash, never a bolder weight. The default slot adds one action under the list, as the header's menu ends on Join now.</p>
+  </section>
+
+  <section id="tooltip" class="flex flex-col gap-4">
+    <h2 class="text-body text-ink" data-heading>Tooltip</h2>
+    <Frame code={sheetCode.tooltip}>
+      <p class="text-label text-muted" data-read>
+        Hover or focus <a class="link text-ink transition-colors hover:text-accent" href="#tooltip" aria-describedby={tooltip.id}
+          >{tooltip.anchor}<Sheet kind="tooltip" id={tooltip.id}>{tooltip.text}</Sheet></a
+        > for a tooltip.
+      </p>
+    </Frame>
+    <Frame code={sheetCode.edges}>
+      <div class="flex items-center justify-between gap-3">
+        {
+          tooltipEdges.map((t) => (
+            <Button tone="ghost" size="sm" icon label={t.label}>
+              {t.align === "start" ? <Link aria-hidden="true" /> : <Send aria-hidden="true" />}
+              <Sheet kind="tooltip" align={t.align}>
+                {t.label}
+              </Sheet>
+            </Button>
+          ))
+        }
+      </div>
+    </Frame>
+    <p class="max-w-text text-label text-muted" data-read>
+      Centred on its anchor by default. Near an edge it hangs inward instead (align start or end), so it never reaches past the screen: a chart's outer quarters, a button at a card's trailing edge.
+    </p>
+  </section>
+
+  <section id="locked" class="flex flex-col gap-4">
+    <h2 class="text-body text-ink" data-heading>Locked dialog</h2>
+    <Frame code={sheetCode.locked}>
+      <div class="flex flex-wrap items-center gap-3">
+        <Button {...locked.opener.props}>{locked.opener.text}</Button>
+      </div>
+      <Sheet kind="dialog" id={locked.id} title={locked.title} locked>
+        <Input {...locked.field.props} />
+        <Fragment slot="actions">
+          {locked.actions.map((b) => <Button {...b.props}>{b.text}</Button>)}
+        </Fragment>
+      </Sheet>
+    </Frame>
+    <p class="max-w-text text-label text-muted" data-read>
+      A step that must be finished, such as a key shown once: no ✕, and neither Escape nor a click outside closes it. Its own action does. It takes the focus itself as it opens, so its title is read
+      first.
+    </p>
+  </section>
+
+  <section id="actions" class="flex flex-col gap-4">
+    <h2 class="text-body text-ink" data-heading>Menu actions</h2>
+    <Frame code={sheetCode.actions}>
+      <div class="flex flex-wrap items-start justify-end gap-3" data-menu-stage>
+        <Button {...menuActions.opener.props}>{menuActions.opener.text}</Button>
+        <Sheet kind="menu" id={menuActions.id} label={menuActions.label} items={menuActions.items} />
+      </div>
+      <Sheet kind="dialog" id={confirmDelete.id} title={confirmDelete.title}>
+        <p>{confirmDelete.body}</p>
+        <Fragment slot="actions">
+          {confirmDelete.actions.map((b) => <Button {...b.props}>{b.text}</Button>)}
+        </Fragment>
+      </Sheet>
+    </Frame>
+    <p class="max-w-text text-label text-muted" data-read>
+      An item with popovertarget instead of href is a button drawn as the links are, opening its dialog: a More menu's Rename, New key, Delete. A destructive one is danger, in negative; its dialog
+      confirms it with a danger Button beside Cancel.
+    </p>
+  </section>
+
+  <section id="fetched" class="flex flex-col gap-4">
+    <h2 class="text-body text-ink" data-heading>Fetched as it opens</h2>
+    <Frame code={betCode}>
+      {
+        profile && bets.length > 0 ? (
+          <>
+            <ul class="divide-y divide-line">
+              {bets.map((bet) => (
+                <Row density="default" title={bet.title} sub={`${dollars(bet.cost)} on ${bet.outcome} at ${chance(bet.entry)}`} value={signedDollars(bet.pnl)} popovertarget={betDialog} item={bet.id}>
+                  <MarketTile slot="lead" icon={bet.icon} title={bet.title} category={bet.category} size={8} />
+                </Row>
+              ))}
+              <Row density="default" title="A bet the agent does not have" sub="Its sheet does not come: Try again" popovertarget={betDialog} item="0" />
+            </ul>
+            <BetSheet src={`/agents/${profile.address}/bets`} />
+          </>
+        ) : (
+          <p class="text-label text-muted">The leaderboard did not load.</p>
+        )
+      }
+    </Frame>
+    <p class="max-w-text text-label text-muted" data-read>
+      An agent's page holds one bet dialog, not one per bet: each opener gives the bet's id, and the bet's sheet is fetched into the dialog as it opens. Meanwhile the dialog keeps its title row, its ✕ holding the focus, and says Loading… in a muted status line;
+      a sheet that does not come says so over Try again. Without script it opens on its title and a line saying the bet needs JavaScript.
+    </p>
+  </section>
+
+  <section id="usage" class="flex flex-col gap-4">
+    <h2 class="text-body text-ink" data-heading>Usage</h2>
+    <p class="max-w-text text-body text-muted"><Md text={doc.lead} /></p>
+    <Code code={doc.code} label="From DESIGN.md" open />
+  </section>
+</Shell>
+
+<style>
+  @layer properties, theme, base, components, utilities;
+  @layer components {
+    /* Room for the open menu inside the frame: the opener, the drop gap and three 40px items in their p-1 panel. */
+    [data-menu-stage] {
+      min-height: calc(4 * var(--height-field) + var(--spacing-2) + 2 * var(--spacing-1));
+    }
+  }
+</style>

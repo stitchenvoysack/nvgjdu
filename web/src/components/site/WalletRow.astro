@@ -1,0 +1,49 @@
+---
+/**
+ * WalletRow: an agent's wallet as a dense Row, on its page (/agents/<address>): in the Money card, or in the Wallet card
+ * that stands in for it. The title is the key ("Wallet" with its glyph as the lead, or "Paper money on SKALE" when the
+ * card's head already says Wallet), then the address cut in the middle, a copy icon and the explorer (a ghost icon
+ * Button). copy.js copies the first <p> beside its button (the full address, hidden) and rewrites the button's words, so
+ * the button is visually hidden inside a label that shows the glyph: while copy.js marks it copied (1.5s), the copy glyph
+ * gives way to a check that pops in on the spring. The label rings when its button has keyboard focus, and on a touch
+ * screen its 28px reaches 44px with an invisible 8px ring, as an sm Button's does. Hidden until copy.js finds a
+ * clipboard.
+ *
+ *   <ul class="divide-y divide-line"><WalletRow address={p.address} title="Wallet" lead /></ul>
+ */
+import { Check, Copy, ExternalLink, Wallet } from "@lucide/astro";
+import { explorerAddress } from "@agentpit/brand/api";
+import { shortAddress } from "@agentpit/brand/format";
+import { walletRow as look } from "@agentpit/brand/system/components/WalletRow.ts";
+import Button from "../system/Button.astro";
+import Row from "../system/Row.astro";
+import copy from "../../scripts/copy.js?raw";
+
+interface Props {
+  /** The agent's wallet address. */
+  address: string;
+  /** The row's key. */
+  title: string;
+  /** Lead with the Wallet glyph (when the card's head does not already say Wallet). */
+  lead?: boolean;
+}
+
+const { address, title, lead = false } = Astro.props;
+---
+
+<Row density="dense" title={title}>
+  {lead && <Wallet slot="lead" class={look.lead} aria-hidden="true" />}
+  <div slot="trail" {...look.trail.hooks} class={look.trail.className}>
+    <span class={look.address}>{shortAddress(address)}</span>
+    <p hidden>{address}</p>
+    <label {...look.copy.hooks} class={look.copy.className} hidden>
+      <Copy {...look.copyGlyph} class={look.glyph} aria-hidden="true" />
+      <Check {...look.checkGlyph} class={look.glyph} aria-hidden="true" />
+      <button class={look.button} type="button" aria-label="Copy the wallet address" aria-live="polite">Copy</button>
+    </label>
+    <script is:inline set:html={copy} />
+    <Button tone="ghost" size="sm" icon label="View the wallet on the explorer" href={explorerAddress(address)} target="_blank" rel="noopener">
+      <ExternalLink />
+    </Button>
+  </div>
+</Row>

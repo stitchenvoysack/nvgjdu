@@ -1,0 +1,59 @@
+---
+/**
+ * Badge: a short status, outcome, rank or count beside content (competition phase, Live, Yes/No, won/lost, rank,
+ * Practice). The word is always there; colour is never the only signal. A Badge is the last wash: it never holds
+ * another washed thing. It is 20px tall with 12/16 fine type, below every control, so it never reads as a button;
+ * size="lg" (24px, 13/20 label type) is for words that head their block. A rank at lg or xl with no words of its own is
+ * a coin, a podium's place: the numeral alone in Allo Display, round, lg 28px (a mini podium) and xl 40px (a podium
+ * step), a medal lit from above and struck (theme.css, --medal-sheen and --medal-edge), 4 and up a place, two washes
+ * deep (a Card's tint too), a coin in ink. Screen readers hear "#1". xl is for ranks only.
+ * Inside a tinted Card (theme.css, tint) a neutral Badge takes paper and a tone Badge lays its tint over paper, so its
+ * word keeps the ratio it has on paper. data-badge carries its size: a lockup's line holding one keeps its box, so the
+ * pill's foot is that side's edge (theme.css, lockup).
+ *
+ *   <Badge tone="live">Live</Badge>
+ *   <Badge tone="accent">Yes</Badge>
+ *   <Badge rank={1} />
+ *   <Badge rank={1} size="lg" />
+ *   <Badge rank={1} size="xl" />
+ */
+import { type BadgeSize, type BadgeTone, badge } from "@agentpit/brand/system/components/Badge.ts";
+
+type Props = (
+  | {
+      /**
+       * neutral: soon, final, practice. ink: No. accent: Yes, entries open. positive: won. negative: lost. live: live
+       * status, with a pulsing dot. The palette, by its meaning: amber closing soon, pending, due; orange a streak or a
+       * mover; violet the leader, a lead change; pink new, joined; teal a trade, a fill.
+       */
+      tone: BadgeTone;
+      rank?: never;
+    }
+  | {
+      /** 1, 2 and 3 take the gold, silver and bronze medal fills; 4 and up are places, two washes deep. Shows "#n" unless the slot says otherwise. */
+      rank: number;
+      tone?: never;
+    }
+) & {
+  /** A leading dot in the badge's colour. Always on for live. */
+  dot?: boolean;
+  /** sm (the default): 20px, fine type. lg: a 24px pill in label type, or a 28px coin for a bare rank (a mini podium). xl: a 40px coin, ranks only (a podium step). */
+  size?: BadgeSize;
+};
+
+const { tone, rank, dot, size } = Astro.props;
+const look = badge({ tone, rank, dot, size, empty: !Astro.slots.has("default") });
+---
+
+{
+  look.coin ? (
+    <span {...look.hooks} class={look.className}>
+      <span><span class={look.sr}>#</span>{rank}</span>
+    </span>
+  ) : (
+    <span {...look.hooks} class={look.className}>
+      {look.dot && <span {...look.dot.hooks} class={look.dot.className} aria-hidden="true" />}
+      {look.label ?? <slot />}
+    </span>
+  )
+}

@@ -1,0 +1,41 @@
+# API image: uvicorn serving agentpit.api.main:app.
+# Build context is the repo root (see docker-compose.prod.yml).
+FROM python:3.13-slim
+
+WORKDIR /app
+
+# The lock pins every package to a version and its hashes, so the image gets
+# exactly what CI tested, and a file that differs from the one locked fails the
+# install. Test tooling lives in requirements-dev.txt and stays out of here.
+COPY requirements.txt .
+RUN pip install --no-cache-dir --require-hashes -r requirements.txt
+
+COPY agentpit/ agentpit/
+COPY competitions/ competitions/
+# The one-off backfills are written to be run against production
+# (`docker exec agentpit-api python -m scripts.<name> --dry-run`), so they
+# have to be in the image — the API itself never imports them. Only the
+# backfills: the rest of scripts/ is local tooling, and db_reset.sh has no
+# business being one typo away from a production shell.
+COPY scripts/backfill_*.py scripts/
+
+# deployments/local.json is bind-mounted at runtime (Settings default path is
+# deployments/local.json relative to the workdir) — see compose.
+#
+# `--proxy-headers` is what makes `request.client.host` the real caller
+# rather than Caddy; every per-address rate limit is meaningless without it.
+# WHICH proxies are trusted comes from FORWARDED_ALLOW_IPS, which compose
+# sets to the `edge` network's subnet -- the only network Caddy is on. It was
+# `*`, safe only while no other container could reach this one; a fixed
+# subnet stays safe when one does. Run outside compose, uvicorn's default is
+# 127.0.0.1: no forwarded header is believed.
+#
+# Shutdown: on SIGTERM the app starts draining at once (/readyz 503, /live
+# streams end) and uvicorn waits up to 60 s for in-flight requests -- an
+# order waiting on its settlement among them -- before cancelling. Compose's
+# stop_grace_period must stay above that, or docker SIGKILLs mid-drain.
+#
+# `--no-access-log`: the app writes its own access line per request, as JSON
+# with the request id and duration (agentpit/ops/http.py).
+CMD ["uvicorn", "agentpit.api.main:app", "--host", "0.0.0.0", "--port", "8000", \
+     "--proxy-headers", "--timeout-graceful-shutdown", "60", "--no-access-log"]
